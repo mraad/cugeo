@@ -78,6 +78,7 @@ def check_inventory(registry: Any) -> CheckResult:
     target_families = registry.get("target_families")
     if (
         not isinstance(target_families, list)
+        or not all(isinstance(item, str) for item in target_families)
         or set(target_families) != PROJECTION_FAMILIES
     ):
         result.errors.append(

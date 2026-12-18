@@ -13,4 +13,4 @@ cugeo_geometry_cuda_add_test(TARGET cugeo_geometry_cuda_cost_allocators_test
 cugeo_geometry_cuda_add_test(NAME index_cost_allocators_lifecycle TARGET cugeo_geometry_cuda_cost_allocators_test
   ARGS lifecycle LABELS gpu index RUN_SERIAL TIMEOUT 60)
 cugeo_geometry_cuda_add_test(NAME index_cost_allocators_pressure TARGET cugeo_geometry_cuda_cost_allocators_test
-  ARGS pressure LABELS gpu index benchmark tier:on-demand RUN_SERIAL TIMEOUT 120)
+  ARGS pressure LABELS gpu index benchmark tier:on-demand RUN_SERIAL SKIP_RETURN_CODE 77 TIMEOUT 120)
