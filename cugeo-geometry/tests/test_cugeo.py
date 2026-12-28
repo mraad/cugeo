@@ -2189,6 +2189,10 @@ class NativeBuildIdentity(unittest.TestCase):
                 subprocess.run([sys.executable, "-c",
                                 f"import {module}, cugeo.geometry as geo; geo.build_identity()"],
                                check=True)
+        with self.subTest(module="cugeo.proj"):
+            subprocess.run([sys.executable, "-c",
+                            "import ssl; from cugeo.proj import CRS; CRS.from_epsg(4326)"],
+                           check=True)
 
     def test_real_image_reports_its_composed_identity_and_honours_the_pin(self):
         library = os.environ["CUGEO_GEOMETRY_CUDF_LIBRARY"]
