@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import _ctypes
 import base64
 import csv
 import ctypes as ct
@@ -122,6 +123,49 @@ class _SymbolInfo(ct.Structure):
                 ("symbol", ct.c_char_p), ("address", ct.c_void_p)]
 
 
+def _symbol_path(symbol) -> pathlib.Path | None:
+    """The object defining ``symbol``, as the dynamic loader recorded it."""
+    info = _SymbolInfo()
+    if not ct.CDLL(None).dladdr(ct.cast(symbol, ct.c_void_p), ct.byref(info)):
+        return None
+    return pathlib.Path(os.fsdecode(info.file))
+
+
+def _resident(soname: str) -> ct.CDLL | None:
+    try:
+        return ct.CDLL(soname, mode=os.RTLD_NOLOAD)
+    except OSError:
+        return None
+
+
+def _open_geometry_image(path: pathlib.Path) -> ct.CDLL:
+    """Load the image, retrying with the resident OpenSSL installation's libcurl.
+
+    Raise the first attempt's OSError when the retry does not apply or fails.
+    """
+    try:
+        return ct.CDLL(str(path))
+    except OSError as error:
+        failure = error
+    # KvikIO's bundled libcurl can require newer symbols than Python's resident OpenSSL.
+    crypto = _resident("libcrypto.so.3")
+    if crypto is None or _resident("libcurl.so.4") is not None:
+        raise failure
+    library = _symbol_path(crypto.OpenSSL_version_num)
+    if library is None or not library.is_absolute():
+        raise failure
+    try:
+        curl = ct.CDLL(str(library.with_name("libcurl.so.4")))
+    except OSError:
+        raise failure from None
+    try:
+        return ct.CDLL(str(path))
+    except OSError:
+        raise failure from None
+    finally:
+        _ctypes.dlclose(curl._handle)
+
+
 def _geometry_image_provider(image: str) -> pathlib.Path | None:
     """The cugeo-proj library the cugeo-geometry image at ``image`` links, or
     None when the image links none.
@@ -132,7 +176,7 @@ def _geometry_image_provider(image: str) -> pathlib.Path | None:
     loaded. Raise ImportError when the image does not load.
     """
     try:
-        loaded = ct.CDLL(str(pathlib.Path(image).resolve(strict=True)))
+        loaded = _open_geometry_image(pathlib.Path(image).resolve(strict=True))
     except OSError as error:
         raise ImportError(
             f"cannot load the cugeo-geometry image CUGEO_GEOMETRY_CUDF_LIBRARY names: {error}"
@@ -141,10 +185,10 @@ def _geometry_image_provider(image: str) -> pathlib.Path | None:
         symbol = loaded.cugeo_proj_abi_version
     except AttributeError:
         return None
-    info = _SymbolInfo()
-    if not ct.CDLL(None).dladdr(ct.cast(symbol, ct.c_void_p), ct.byref(info)):
+    provider = _symbol_path(symbol)
+    if provider is None:
         raise ImportError(f"cannot locate the cugeo-proj library {image} links")
-    return pathlib.Path(os.fsdecode(info.file))
+    return provider
 
 
 def _resolve_native_payloads(

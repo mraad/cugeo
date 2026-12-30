@@ -520,26 +520,15 @@ def validate_registry(registry: dict) -> list[str]:
     errors: list[str] = validate_coordinate_contract(registry)
     errors.extend(schema_errors(registry))
 
-    targets = registry.get("target_families", [])
-    if len(targets) != len(set(targets)):
-        errors.append("registry target_families contains duplicate IDs")
-    if set(targets) != set(TARGET_PROJECTION_FAMILIES) or len(targets) != 24:
-        errors.append(
-            "registry target_families must contain exactly the 24 port families"
-        )
-
-        if disposition.get("status") == "rejected" and (
-            disposition.get("adopted") or disposition.get("implementations")
-        ):
-            errors.append(
-                f"rejected non-projection disposition {disposition_id} cannot be adopted or implemented"
-            )
-        if disposition.get("status") == "experimental-private" and (
-            not disposition.get("adopted") or not disposition.get("implementations")
-        ):
-            errors.append(
-                f"experimental-private non-projection disposition {disposition_id} needs an adopted implementation"
-            )
+    targets = registry.get("target_families")
+    if not isinstance(targets, list) or not all(isinstance(item, str) for item in targets):
+        errors.append("registry target_families must be an array of strings")
+    else:
+        families = set(targets)
+        if len(targets) != len(families):
+            errors.append("registry target_families contains duplicate IDs")
+        if families != set(TARGET_PROJECTION_FAMILIES) or len(targets) != 24:
+            errors.append("registry target_families must contain exactly the 24 port families")
 
     errors.extend(validate_coordinate_registry(registry.get("coordinate_operations")))
 

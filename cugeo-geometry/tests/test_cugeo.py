@@ -2181,6 +2181,19 @@ class BuildIdentityApi(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("CUGEO_RUN_GPU_TESTS") == "1", "live: opt in to native tests")
 class NativeBuildIdentity(unittest.TestCase):
+    def test_load_after_python_openssl(self):
+        import subprocess
+
+        for module in ("ssl", "hashlib"):
+            with self.subTest(module=module):
+                subprocess.run([sys.executable, "-c",
+                                f"import {module}, cugeo.geometry as geo; geo.build_identity()"],
+                               check=True)
+        with self.subTest(module="cugeo.proj"):
+            subprocess.run([sys.executable, "-c",
+                            "import ssl; from cugeo.proj import CRS; CRS.from_epsg(4326)"],
+                           check=True)
+
     def test_real_image_reports_its_composed_identity_and_honours_the_pin(self):
         library = os.environ["CUGEO_GEOMETRY_CUDF_LIBRARY"]
         identity = cugeo.geometry.build_identity()

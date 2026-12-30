@@ -22,8 +22,8 @@
 //   more than the pool's maximum size must be refused CUGEO_GEOMETRY_CUDA_CAPACITY: on an
 //   integrated device the driver backs nearly all host memory before it
 //   refuses. Needs the device to itself.
-// stdout: one line per check; exit 0 when every check of the case passes, 1
-// otherwise or on an unknown case.
+// Exit 0 on success, 77 for pressure without opt-in or on integrated GPUs,
+// and 1 on failure or an unknown case.
 
 #include "cost_allocators.hpp"
 
@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <optional>
@@ -163,9 +164,21 @@ int lifecycle() {
 }
 
 int pressure() {
+    const char* enabled = std::getenv("CUGEO_RUN_ALLOCATOR_PRESSURE");
+    if (!enabled || std::strcmp(enabled, "1") != 0) {
+        std::puts("SKIP set CUGEO_RUN_ALLOCATOR_PRESSURE=1 on an idle discrete GPU");
+        return 77;
+    }
+    const Primary primary;
+    int integrated = 0;
+    require(cuDeviceGetAttribute(&integrated, CU_DEVICE_ATTRIBUTE_INTEGRATED, primary.device),
+            "cuDeviceGetAttribute(INTEGRATED)");
+    if (integrated) {
+        std::puts("SKIP forcing device memory exhaustion would exhaust shared host memory");
+        return 77;
+    }
     cost_allocators::PooledDevice pooled;
     const auto& a = *pooled.callbacks();
-    const Primary primary;
     Checks check;
     size_t free = 0, total = 0;
     require(cuMemGetInfo(&free, &total), "cuMemGetInfo");

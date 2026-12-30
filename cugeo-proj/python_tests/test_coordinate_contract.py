@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tools import generate
 from tools.cugeo_proj_dev.generation import registry_validation
+from tools.cugeo_proj_dev.qa.matrix.inventory_contracts import check_inventory
 from tools.cugeo_proj_dev.registry.operations import RegistryError, load_operations
 import pytest
 
@@ -37,6 +38,14 @@ def test_canonical_registry_satisfies_coordinate_contract():
     source = canonical()
     assert not registry_validation.validate_registry(source)
     assert load_operations(generate.ROOT / "registry/operations.json") == source
+
+
+@pytest.mark.parametrize("targets", [None, [{}], canonical()["target_families"][:-1]])
+def test_invalid_target_families_return_validation_errors(targets):
+    source = canonical()
+    source["target_families"] = targets
+    assert registry_validation.validate_registry(source)
+    assert check_inventory(source).errors
 
 
 def test_reference_successful_offzone_refusal_is_a_capability_gap():

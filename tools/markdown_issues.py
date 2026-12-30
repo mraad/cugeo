@@ -329,6 +329,15 @@ def add_link(args, directory, issues):
     if kind in existing:
         print(f"#{args.iid} already has a {kind} link to #{target}; nothing to write")
         return
+    if blocked:
+        pending = {target}
+        visited = set()
+        while pending:
+            number = pending.pop()
+            if number == args.iid:
+                raise Refusal(f"#{target} already depends on #{args.iid}")
+            visited.add(number)
+            pending.update(set(issues[number][0].get("blocked_by", [])) - visited)
     if related and target < args.iid:
         issue, target, fields, body = target, args.iid, other, issues[target][1]
     else:

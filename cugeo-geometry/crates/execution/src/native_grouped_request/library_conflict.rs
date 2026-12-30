@@ -72,16 +72,37 @@ impl std::fmt::Display for ImageLoadFailure {
     }
 }
 
-/// Opens the image at `path` with [`cugeo_geometry_cuda::open_resident_image`]. When
-/// that fails, and only then, looks for a [`ConflictingLibrary`]; the lookup
-/// loads nothing.
+/// Opens the image, retrying with the resident OpenSSL installation's libcurl
+/// on glibc before diagnosing a [`ConflictingLibrary`].
 ///
 /// # Safety
 ///
 /// As [`cugeo_geometry_cuda::open_resident_image`].
 pub(crate) unsafe fn open_image(path: &Path) -> Result<Library, ImageLoadFailure> {
     // SAFETY: delegated to the caller by this function's safety contract.
-    unsafe { cugeo_geometry_cuda::open_resident_image(path) }.map_err(|loader| ImageLoadFailure {
+    let image = unsafe { cugeo_geometry_cuda::open_resident_image(path) };
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    let image = image.or_else(|loader| {
+        // KvikIO's bundled libcurl can require newer symbols than Python's resident OpenSSL.
+        let Some(crypto) = linux::Resident::find("libcrypto.so.3") else {
+            return Err(loader);
+        };
+        let curl = crypto.path().with_file_name("libcurl.so.4");
+        if !curl.is_absolute()
+            || linux::Resident::find("libcurl.so.4").is_some()
+            || !dynamic::Linkage::read(path)
+                .is_some_and(|image| image.needed.iter().any(|name| name == "libkvikio.so"))
+        {
+            return Err(loader);
+        }
+        // SAFETY: use only the resident dependency's directory, with local symbol scope.
+        let Ok(_curl) = (unsafe { Library::new(curl) }) else {
+            return Err(loader);
+        };
+        // SAFETY: same image and caller contract as the first attempt.
+        unsafe { cugeo_geometry_cuda::open_resident_image(path) }.map_err(|_| loader)
+    });
+    image.map_err(|loader| ImageLoadFailure {
         conflict: conflicting_library(path),
         loader,
     })
